@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>QueueCare</title>
+</head>
+<body>
+  <h1>QueueCare</h1>
+
+  <section id="auth-section">
+    <h2>Login / Register</h2>
+    <label>Name <input data-testid="auth-name" id="auth-name" /></label><br />
+    <label>Email <input data-testid="login-email" id="auth-email" type="email" /></label><br />
+    <label>Password <input data-testid="login-password" id="auth-password" type="password" /></label><br />
+    <label>Role
+      <select data-testid="auth-role" id="auth-role">
+        <option value="patient">patient</option>
+        <option value="staff">staff</option>
+      </select>
+    </label><br />
+    <button data-testid="login-submit" type="button" onclick="login()">Login</button>
+    <button data-testid="register-submit" type="button" onclick="registerUser()">Register</button>
+    <p data-testid="auth-status" id="auth-status">Not logged in</p>
+  </section>
+
+  <section id="booking-section">
+    <h2>Book Appointment</h2>
+    <label>Date <input data-testid="book-date" id="book-date" placeholder="YYYY-MM-DD" /></label><br />
+    <label>Doctor <input data-testid="book-doctor" id="book-doctor" /></label><br />
+    <label>Reason <input data-testid="book-reason" id="book-reason" /></label><br />
+    <button data-testid="book-submit" type="button" onclick="bookAppt()">Book</button>
+    <p data-testid="book-message" id="book-message"></p>
+  </section>
+
+  <section id="list-section">
+    <h2>Appointments</h2>
+    <button type="button" onclick="loadAppts()">Refresh</button>
+    <ul data-testid="appointments-list" id="appointments-list"></ul>
+  </section>
+
+  <script>
+    let token = localStorage.getItem('qc_token') || '';
+    let role = localStorage.getItem('qc_role') || '';
+
+    function headers() {
+      return {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: 'Bearer ' + token } : {})
+      };
+    }
+
+    async function registerUser() {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: document.getElementById('auth-name').value,
+          email: document.getElementById('auth-email').value,
+          password: document.getElementById('auth-password').value,
+          role: document.getElementById('auth-role').value
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById('auth-status').textContent = data.error || 'Error';
+        return;
+      }
+      token = data.token;
+      role = data.user.role;
+      localStorage.setItem('qc_token', token);
+      localStorage.setItem('qc_role', role);
+      document.getElementById('auth-status').textContent = `Logged in as ${data.user.email} (${role})`;
+      loadAppts();
+    }
+
+    async function login() {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: document.getElementById('auth-email').value,
+          password: document.getElementById('auth-password').value
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById('auth-status').textContent = data.error || 'Invalid credentials';
+        return;
+      }
+      token = data.token;
+      role = data.user.role;
+      localStorage.setItem('qc_token', token);
+      localStorage.setItem('qc_role', role);
+      document.getElementById('auth-status').textContent = `Logged in as ${data.user.email} (${role})`;
+      loadAppts();
+    }
+
+    async function bookAppt() {
+      const res = await fetch('/api/appointments', {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({
+          date: document.getElementById('book-date').value,
+          doctor: document.getElementById('book-doctor').value,
+          reason: document.getElementById('book-reason').value
+        })
+      });
+      const data = await res.json();
+      document.getElementById('book-message').textContent = res.ok
+        ? `Booked #${data.appointment.id} (Queue #${data.appointment.queue_number})`
+        : (data.error || 'Booking failed');
+      if (res.ok) loadAppts();
+    }
+
+    async function cancelAppt(id) {
+      await fetch(`/api/appointments/${id}`, { method: 'DELETE', headers: headers() });
+      loadAppts();
+    }
+
+    async function serveAppt(id) {
+      await fetch(`/api/appointments/${id}/serve`, { method: 'PATCH', headers: headers() });
+      loadAppts();
+    }
+
+    async function loadAppts() {
+      if (!token) return;
+      const res = await fetch('/api/appointments', { headers: headers() });
+      const data = await res.json();
+      const list = document.getElementById('appointments-list');
+      list.innerHTML = '';
+      (data.appointments || []).forEach((a) => {
+        const li = document.createElement('li');
+        li.textContent = `#${a.id} | Q#${a.queue_number} | ${a.date} | ${a.doctor} | ${a.reason} | ${a.status} `;
+        const cancelBtn = document.createElement('button');
+        cancelBtn.textContent = 'Cancel';
+        cancelBtn.onclick = () => cancelAppt(a.id);
+        li.appendChild(cancelBtn);
+
+        if (role === 'staff' || role === 'admin') {
+          const serveBtn = document.createElement('button');
+          serveBtn.textContent = 'Mark Served';
+          serveBtn.onclick = () => serveAppt(a.id);
+          li.appendChild(serveBtn);
+        }
+        list.appendChild(li);
+      });
+    }
+  </script>
+</body>
+</html>

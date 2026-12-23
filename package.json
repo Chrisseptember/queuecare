@@ -4,15 +4,17 @@
   "description": "Clinic Appointment System & Queue API (QueueCare)",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "test": "jest --runInBand"
-  },
+  "start": "node server.js",
+  "test:api": "jest tests/api.test.js --runInBand",
+  "test:ui": "playwright test tests/ui.spec.js"
+},
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "express": "^4.21.0",
     "jsonwebtoken": "^9.0.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "jest": "^29.7.0",
     "playwright": "^1.48.0",
     "supertest": "^7.0.0"
